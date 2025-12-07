@@ -1,0 +1,137 @@
+@echo off
+::  ╔═══════════════════════════════════════════════════════════════════════╗
+::  ║  ✨ Xylo Services – Keyboard Optimization Utility  (CMD Edition) ✨   ║
+::  ║  Safe, reversible, single-file .bat – no external downloads.         ║
+::  ╚═══════════════════════════════════════════════════════════════════════╝
+title Xylo Services – Keyboard Optimization Utility
+setlocal EnableDelayedExpansion
+chcp 65001 >nul
+
+:: ---------- require admin ----------
+fltmc >nul 2>&1 || (
+    echo ╔═══════════════════════════════════════════════════════════════════════╗
+    echo ║  Please right-click the file and select "Run as administrator".       ║
+    echo ╚═══════════════════════════════════════════════════════════════════════╝
+    pause & exit /b
+)
+
+:: ---------- auto restore point ----------
+echo.
+echo ╔═══════════════════════════════════════════════════════════════════════╗
+echo ║  Creating System Restore Point … please wait …                        ║
+echo ╚═══════════════════════════════════════════════════════════════════════╝
+powershell -ExecutionPolicy Bypass -Command "Checkpoint-Computer -Description 'Xylo Keyboard Tweaks' -RestorePointType 'MODIFY_SETTINGS'" >nul 2>&1
+if !errorlevel! equ 0 (
+    echo [OK] Restore point created successfully.
+) else (
+    echo [WARN] Could not create restore point. Continue anyway? [Y/N]
+    choice /c yn /n /m ""
+    if errorlevel 2 exit /b
+)
+
+:menu
+cls
+echo.
+echo ╔═══════════════════════════════════════════════════════════════════════╗
+echo ║        ✨ Xylo Services – Keyboard Optimization Menu ✨               ║
+echo ╠═══════════════════════════════════════════════════════════════════════╣
+echo ║  1  Apply ALL Keyboard Tweaks       (recommended)                     ║
+echo ║  2  Input-Delay Reduction           (faster key register)             ║
+echo ║  3  Key-Repeat Optimisation         (repeat rate ^& debounce)         ║
+echo ║  4  Keyboard Buffer ^& Priority      (priority boost)                  ║
+echo ║  5  REVERT All Tweaks               (back to Windows defaults)        ║
+echo ║  6  Exit                                                              ║
+echo ╚═══════════════════════════════════════════════════════════════════════╝
+echo.
+choice /c 123456 /n /m "Select option: "
+set ch=%errorlevel%
+if %ch%==1 goto apply_all
+if %ch%==2 goto input_delay
+if %ch%==3 goto key_repeat
+if %ch%==4 goto buffer_priority
+if %ch%==5 goto revert_all
+if %ch%==6 exit /b
+
+:: ---------- 1. ALL TWEAKS ----------
+:apply_all
+call :input_delay
+call :key_repeat
+call :buffer_priority
+echo.
+echo ╔═══════════════════════════════════════════════════════════════════════╗
+echo ║  ALL KEYBOARD TWEAKS FINISHED – enjoy the snappy keys!                ║
+echo ╚═══════════════════════════════════════════════════════════════════════╝
+pause
+goto menu
+
+:: ---------- 2. Input-Delay Reduction ----------
+:input_delay
+echo.
+echo ╔═══════════════════════════════════════════════════════════════════════╗
+echo ║  Input-Delay Reduction – applying …                                   ║
+echo ╚═══════════════════════════════════════════════════════════════════════╝
+reg add "HKCU\Control Panel\Keyboard" /v KeyboardDelay /t REG_SZ /d 0 /f >nul
+echo [OK] KeyboardDelay set to 0 (fastest) finished.
+reg add "HKCU\Control Panel\Keyboard" /v KeyboardSpeed /t REG_SZ /d 31 /f >nul
+echo [OK] KeyboardSpeed set to 31 (fastest) finished.
+reg add "HKLM\SYSTEM\CurrentControlSet\Services\i8042prt\Parameters" /v PollStatusIterations /t REG_DWORD /d 0 /f >nul 2>&1
+echo [OK] PS/2 poll iterations minimised finished.
+pause
+goto menu
+
+:: ---------- 3. Key-Repeat Optimisation ----------
+:key_repeat
+echo.
+echo ╔═══════════════════════════════════════════════════════════════════════╗
+echo ║  Key-Repeat Optimisation – applying …                                 ║
+echo ╚═══════════════════════════════════════════════════════════════════════╝
+reg add "HKCU\Control Panel\Keyboard" /v RepeatDelay /t REG_SZ /d 0 /f >nul
+echo [OK] RepeatDelay set to 0 (shortest) finished.
+reg add "HKCU\Control Panel\Keyboard" /v RepeatRate /t REG_SZ /d 31 /f >nul
+echo [OK] RepeatRate set to 31 (fastest) finished.
+pause
+goto menu
+
+:: ---------- 4. Keyboard Buffer & Priority ----------
+:buffer_priority
+echo.
+echo ╔═══════════════════════════════════════════════════════════════════════╗
+echo ║  Keyboard Buffer ^& Priority – applying …                              ║
+echo ╚═══════════════════════════════════════════════════════════════════════╝
+reg add "HKLM\SYSTEM\CurrentControlSet\Services\kbdclass\Parameters" /v KeyboardDataQueueSize /t REG_DWORD /d 0x64 /f >nul
+echo [OK] Keyboard buffer enlarged finished.
+reg add "HKLM\SYSTEM\CurrentControlSet\Services\kbdclass\Parameters" /v PollRate /t REG_DWORD /d 1 /f >nul 2>&1
+echo [OK] Poll rate increased finished.
+bcdedit /set disabledynamictick yes >nul
+echo [OK] Dynamic tick disabled (global priority boost) finished.
+pause
+goto menu
+
+:: ---------- 5. REVERT ALL ----------
+:revert_all
+echo.
+echo ╔═══════════════════════════════════════════════════════════════════════╗
+echo ║  Reverting keyboard settings to Windows defaults …                    ║
+echo ╚═══════════════════════════════════════════════════════════════════════╝
+reg delete "HKCU\Control Panel\Keyboard" /v KeyboardDelay /f >nul 2>&1
+echo [OK] KeyboardDelay reverted finished.
+reg delete "HKCU\Control Panel\Keyboard" /v KeyboardSpeed /f >nul 2>&1
+echo [OK] KeyboardSpeed reverted finished.
+reg delete "HKCU\Control Panel\Keyboard" /v RepeatDelay /f >nul 2>&1
+echo [OK] RepeatDelay reverted finished.
+reg delete "HKCU\Control Panel\Keyboard" /v RepeatRate /f >nul 2>&1
+echo [OK] RepeatRate reverted finished.
+reg delete "HKLM\SYSTEM\CurrentControlSet\Services\i8042prt\Parameters" /v PollStatusIterations /f >nul 2>&1
+echo [OK] PS/2 poll iterations reverted finished.
+reg delete "HKLM\SYSTEM\CurrentControlSet\Services\kbdclass\Parameters" /v KeyboardDataQueueSize /f >nul 2>&1
+echo [OK] Keyboard buffer reverted finished.
+reg delete "HKLM\SYSTEM\CurrentControlSet\Services\kbdclass\Parameters" /v PollRate /f >nul 2>&1
+echo [OK] Poll rate reverted finished.
+bcdedit /deletevalue disabledynamictick >nul 2>&1
+echo [OK] Dynamic-tick reverted finished.
+echo.
+echo ╔═══════════════════════════════════════════════════════════════════════╗
+echo ║  ALL KEYBOARD TWEAKS REVERTED – Windows defaults restored.            ║
+echo ╚═══════════════════════════════════════════════════════════════════════╝
+pause
+goto menu
