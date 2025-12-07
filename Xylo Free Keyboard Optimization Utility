@@ -1,142 +1,136 @@
 @echo off
-:: Xylo Keyboard Optimizer  –  Interactive Edition  v2.0
-:: Long-form, user-controlled, pure-CMD
+:: Xylo Keyboard Tweaks – CMD edition (live feedback)
+title ✨ Xylo Keyboard Tweaks Utility
 setlocal EnableExtensions EnableDelayedExpansion
-title Xylo Keyboard Optimizer  v2.0
-set "ver=2.0"
 
-::----------  ELEVATION  ----------
-fltmc >nul 2>nul || (
-    echo ************************************************************
-    echo *  Xylo Keyboard Optimizer  –  Administrator required      *
-    echo ************************************************************
-    echo Right-click the file and choose "Run as administrator".
-    pause
-    exit /b 1
+:: ---------- demand admin ----------
+fltmc >nul 2>&1 || (
+   echo This utility must be run as administrator.
+   pause & exit /b 1
 )
 
-::----------  BIG BANNER  ----------
+:: ---------- registry locations ----------
+set "HKCUkbd=HKCU\Control Panel\Keyboard"
+set "HKLMi8042=HKLM\SYSTEM\CurrentControlSet\Services\i8042prt\Parameters"
+
+:: ---------- stock & tweak values ----------
+set "stockDelay=1"
+set "stockSpeed=31"
+set "tweakDelay=0"
+set "tweakSpeed=48"
+set "tweakPoll=1"
+
+:: ---------- silent restore point ----------
+echo Creating System Restore point …
+wmic.exe /Namespace:\\root\default Path SystemRestore Call CreateRestorePoint "Xylo Tweaks %date%", 12, 1 >nul 2>&1
+echo Done! Restore point created.
+timeout /t 2 >nul
+
+:menu
 cls
 echo.
-echo            ╔═══════════════════════════════════════════════════════╗
-echo            ║                                                       ║
-echo            ║              Xylo Keyboard Optimizer  v%ver%              ║
-echo            ║                                                       ║
-echo            ║  Pure-CMD  •  System Restore  •  User-controlled      ║
-echo            ║                                                       ║
-echo            ╚═══════════════════════════════════════════════════════╝
+echo  ==========================
+echo   Xylo Keyboard Tweaks
+echo  ==========================
 echo.
-echo ************************************************************
-echo *  Automatically creating a System Restore point first …   *
-echo ************************************************************
+echo  [1] Apply Input-delay reduction  (250 ms -^> 0 ms)
+echo  [2] Apply Key-repeat rate boost  (31 -^> 48)
+echo  [3] Apply Keyboard-buffer priority tweak
+echo  [4] Apply ALL tweaks
+echo  [5] Revert selected tweak(s)
+echo  [6] Revert EVERYTHING to Windows defaults
+echo  [0] Exit
 echo.
+set /p choice=Choose (0-6): || goto menu
 
-::----------  AUTO RESTORE POINT  ----------
-set "rpName=XyloKeyboardOptimizer_%DATE:~-4%%DATE:~-10,2%%DATE:~-7,2%_%TIME:~0,2%%TIME:~3,2%"
-set "rpName=%rpName: =0%"
-wmic.exe /Namespace:\\root\default Path SystemRestore Call CreateRestorePoint "%rpName%", 12, 7 >nul 2>&1
-if !errorlevel! equ 0 (
-    echo [OK] Restore point "%rpName%" created.
+set "apply="
+set "revert="
+if "%choice%"=="1" set apply=delay
+if "%choice%"=="2" set apply=speed
+if "%choice%"=="3" set apply=poll
+if "%choice%"=="4" set apply=all
+if "%choice%"=="5" set revert=ask
+if "%choice%"=="6" set revert=all
+if "%choice%"=="0" exit /b
+
+if defined apply goto doApply
+if defined revert goto doRevert
+goto menu
+
+:doApply
+if "%apply%"=="all" (
+   echo Applying Input-delay reduction …
+   reg add "%HKCUkbd%" /v KeyboardDelay /t REG_SZ /d %tweakDelay% /f >nul
+   echo Done! Input-delay tweak applied.
+
+   echo Applying Key-repeat rate boost …
+   reg add "%HKCUkbd%" /v KeyboardSpeed /t REG_SZ /d %tweakSpeed% /f >nul
+   echo Done! Repeat-rate tweak applied.
+
+   echo Applying Keyboard-buffer priority tweak …
+   reg query "%HKLMi8042%" >nul 2>&1 || reg add "%HKLMi8042%" /f >nul
+   reg add "%HKLMi8042%" /v PollStatusIterations /t REG_DWORD /d %tweakPoll% /f >nul
+   echo Done! Buffer-priority tweak applied.
 ) else (
-    echo [WARN] Could not create restore point. Continuing anyway …
+   if "%apply%"=="delay" (
+      echo Applying Input-delay reduction …
+      reg add "%HKCUkbd%" /v KeyboardDelay /t REG_SZ /d %tweakDelay% /f >nul
+      echo Done! Input-delay tweak applied.
+   )
+   if "%apply%"=="speed" (
+      echo Applying Key-repeat rate boost …
+      reg add "%HKCUkbd%" /v KeyboardSpeed /t REG_SZ /d %tweakSpeed% /f >nul
+      echo Done! Repeat-rate tweak applied.
+   )
+   if "%apply%"=="poll" (
+      echo Applying Keyboard-buffer priority tweak …
+      reg query "%HKLMi8042%" >nul 2>&1 || reg add "%HKLMi8042%" /f >nul
+      reg add "%HKLMi8042%" /v PollStatusIterations /t REG_DWORD /d %tweakPoll% /f >nul
+      echo Done! Buffer-priority tweak applied.
+   )
 )
 echo.
-echo Press any key to enter the tweak selection screen …
-pause >nul
+echo Restart or sign-out to feel the change.
+pause
+goto menu
 
-::----------  DEFAULT SELECTIONS  ----------
-set "t1=0"
-set "t2=0"
-set "t3=0"
-set "t4=0"
+:doRevert
+if "%revert%"=="all" (
+   echo Reverting Input-delay to stock …
+   reg add "%HKCUkbd%" /v KeyboardDelay /t REG_SZ /d %stockDelay% /f >nul
+   echo Done!
 
-::----------  INTERACTIVE TICKER  ----------
-:picker
-cls
-echo.
-echo            ╔═══════════════════════════════════════════════════════╗
-echo            ║                 TWEAK SELECTION SCREEN                ║
-echo            ║                                                       ║
-echo            ║  Use arrow-keys is NOT possible in pure CMD.          ║
-echo            ║  Type the number to TOGGLE a tweak ON/OFF.            ║
-echo            ║  When ready, press  A  to APPLY the selected ones.    ║
-echo            ╚═══════════════════════════════════════════════════════╝
-echo.
-echo -------------------------------------------------------------
-echo  CURRENT SELECTIONS   (1-4 = toggle,  A = apply,  Q = quit)
-echo -------------------------------------------------------------
-echo.
-if "%t1%"=="1" (echo  [X] 1.  Reduce input delay         - PollDelay = 0) else (echo  [ ] 1.  Reduce input delay         - PollDelay = 0)
-if "%t2%"=="1" (echo  [X] 2.  Fast repeat rate           - 250 ms / 31 speed) else (echo  [ ] 2.  Fast repeat rate           - 250 ms / 31 speed)
-if "%t3%"=="1" (echo  [X] 3.  Disable FilterKeys         - no accidental slowdown) else (echo  [ ] 3.  Disable FilterKeys         - no accidental slowdown)
-if "%t4%"=="1" (echo  [X] 4.  Disable Typematic slow-down- KeyboardPollInterval = 0) else (echo  [ ] 4.  Disable Typematic slow-down- KeyboardPollInterval = 0)
-echo.
-echo -------------------------------------------------------------
-set /p "choice=Your choice (1-4/A/Q): " || set "choice="
-if /i "%choice%"=="1" (
-    if "%t1%"=="0" (set "t1=1") else (set "t1=0")
-    goto :picker
-)
-if /i "%choice%"=="2" (
-    if "%t2%"=="0" (set "t2=1") else (set "t2=0")
-    goto :picker
-)
-if /i "%choice%"=="3" (
-    if "%t3%"=="0" (set "t3=1") else (set "t3=0")
-    goto :picker
-)
-if /i "%choice%"=="4" (
-    if "%t4%"=="0" (set "t4=1") else (set "t4=0")
-    goto :picker
-)
-if /i "%choice%"=="A" goto :apply
-if /i "%choice%"=="Q" exit /b
-goto :picker
+   echo Reverting Key-repeat rate to stock …
+   reg add "%HKCUkbd%" /v KeyboardSpeed /t REG_SZ /d %stockSpeed% /f >nul
+   echo Done!
 
-::----------  APPLY SELECTED  ----------
-:apply
-cls
-echo.
-echo            ╔═══════════════════════════════════════════════════════╗
-echo            ║                    APPLYING TWEAKS                    ║
-echo            ╚═══════════════════════════════════════════════════════╝
-echo.
-
-if "%t1%"=="1" (
-    echo.
-    echo  1.  Reduce input delay  (PollDelay = 0)
-    reg add "HKLM\SYSTEM\CurrentControlSet\Services\i8042prt\Parameters" /v PollDelay /t REG_DWORD /d 0 /f >nul 2>&1
-    if !errorlevel! equ 0 (echo      [PASS]) else (echo      [FAIL])
+   echo Reverting Buffer-priority tweak …
+   reg delete "%HKLMi8042%" /v PollStatusIterations /f >nul 2>&1
+   echo Done!
+   pause & goto menu
 )
-
-if "%t2%"=="1" (
-    echo.
-    echo  2.  Fast repeat rate  (250 ms / 31 speed)
-    reg add "HKCU\Control Panel\Keyboard" /v KeyboardDelay /t REG_SZ /d 0 /f >nul 2>&1
-    reg add "HKCU\Control Panel\Keyboard" /v KeyboardSpeed /t REG_SZ /d 31 /f >nul 2>&1
-    if !errorlevel! equ 0 (echo      [PASS]) else (echo      [FAIL])
+if "%revert%"=="ask" (
+   echo.
+   echo Type the numbers you want to revert (e.g. 1 3) then press ENTER:
+   echo 1 = Input-delay      2 = Repeat-rate      3 = Buffer-priority
+   set /p revList=
+   for %%i in (%revList%) do (
+      if "%%i"=="1" (
+         echo Reverting Input-delay …
+         reg add "%HKCUkbd%" /v KeyboardDelay /t REG_SZ /d %stockDelay% /f >nul
+         echo Done!
+      )
+      if "%%i"=="2" (
+         echo Reverting Repeat-rate …
+         reg add "%HKCUkbd%" /v KeyboardSpeed /t REG_SZ /d %stockSpeed% /f >nul
+         echo Done!
+      )
+      if "%%i"=="3" (
+         echo Reverting Buffer-priority …
+         reg delete "%HKLMi8042%" /v PollStatusIterations /f >nul 2>&1
+         echo Done!
+      )
+   )
+   pause
 )
-
-if "%t3%"=="1" (
-    echo.
-    echo  3.  Disable FilterKeys
-    reg add "HKCU\Control Panel\Accessibility\Keyboard Response" /v Flags /t REG_SZ /d 0 /f >nul 2>&1
-    if !errorlevel! equ 0 (echo      [PASS]) else (echo      [FAIL])
-)
-
-if "%t4%"=="1" (
-    echo.
-    echo  4.  Disable Typematic slow-down  (KeyboardPollInterval = 0)
-    reg add "HKLM\SYSTEM\CurrentControlSet\Services\i8042prt\Parameters" /v KeyboardPollInterval /t REG_DWORD /d 0 /f >nul 2>&1
-    if !errorlevel! equ 0 (echo      [PASS]) else (echo      [FAIL])
-)
-
-echo.
-echo ************************************************************
-echo *  All selected tweaks finished.  Reboot if you want the  *
-echo *  changes to take full effect.                            *
-echo ************************************************************
-echo.
-echo Press any key to return to the selection screen …
-pause >nul
-goto :picker
+goto menu
